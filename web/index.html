@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foam</title>
+<meta name="description" content="Turn a URDF's collision geometry into spheres in your browser, edit them in 3D, and export URDF and SRDF.">
+<link rel="preload" href="vendor/fonts/ShareTechMono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23141414'/><circle cx='6' cy='9' r='4' fill='%23c8b89a'/><circle cx='11' cy='6' r='3' fill='%23a0937a'/></svg>">
+<script type="importmap">{"imports": {"three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/jsm/"}}</script>
+</head>
+<body>
+<div class="scan" aria-hidden="true"></div>
+<header class="bar">
+  <div class="side"><div class="brand"><span class="sq"></span>FOAM</div><div class="ticker" id="ticker" role="status">loading</div></div>
+  <nav class="links"><a href="https://arxiv.org/abs/2503.13704" target="_blank" rel="noopener" title="Foam: A Tool for Spherical Approximation of Robot Geometry (arXiv)">Paper</a><a href="https://github.com/CoMMALab/foam" target="_blank" rel="noopener" title="the original foam, on GitHub">Code</a></nav>
+  <div class="side end"><div class="meta"><span>links <b id="t-links">--</b></span><span>spheres <b id="t-spheres">--</b></span><span>dev <b id="t-dev">--</b></span></div><button class="btn" id="help-open" title="what every setting does (?)">? help</button></div>
+</header>
+<main class="layout">
+  <aside class="panel">
+    <section>
+      <h2><i>01</i>robot</h2>
+      <div class="row"><button class="btn" id="open">open zip</button><button class="btn" id="sample">sample fr3</button></div>
+      <label class="field" id="urdf-row" hidden>urdf <select id="urdf"></select></label>
+    </section>
+    <section>
+      <h2><i>02</i>spherize</h2>
+      <label class="slider" title="levels of the sphere tree; each level splits every sphere again"><span>depth</span> <output id="depth-out"></output><input type="range" id="depth" min="1" max="4" step="1" value="1"></label>
+      <label class="slider" title="most spheres per split"><span>max branch</span> <output id="branch-out"></output><input type="range" id="branch" min="1" max="64" step="1" value="8"></label>
+      <label class="slider" title="spheres per part follow how badly one sphere fits it; higher gives more spheres"><span>volume ratio</span> <output id="volumeRatio-out"></output><input type="range" id="volumeRatio" min="0.1" max="2" step="0.05" value="0.7"></label>
+      <details><summary>preprocessing</summary>
+      <label class="slider" title="resolution of the watertight remesh"><span>manifold leaves</span> <output id="leaves-out"></output><input type="range" id="leaves" min="100" max="10000" step="100" value="1000"></label>
+      <label class="slider" title="share of triangles kept after remeshing"><span>simplify ratio</span> <output id="ratio-out"></output><input type="range" id="ratio" min="0.05" max="1" step="0.05" value="0.2"></label>
+      <label class="slider" title="shrink each part about its centre first"><span>shrinkage</span> <output id="shrinkage-out"></output><input type="range" id="shrinkage" min="0.5" max="1" step="0.01" value="1"></label>
+        <label class="tog" title="remesh closed meshes too; normally only broken ones are"><input type="checkbox" id="remesh"><span>always remesh</span></label>
+      </details>
+      <details><summary>per-link budget scale</summary><div id="scales"></div></details>
+      <div class="shown">
+        <label class="slider" title="which level of the sphere tree to show, edit and export"><span>level</span> <output id="level-out"></output><input type="range" id="level" min="0" max="1" step="1" value="1"></label>
+        <label class="slider"><span>opacity</span> <output id="opacity-out"></output><input type="range" id="opacity" min="0.1" max="1" step="0.1" value="0.7"></label>
+        <div class="toggles"><label class="tog" title=""><input type="checkbox" id="show-spheres" checked><span>spheres</span></label><label class="tog" title=""><input type="checkbox" id="show-robot" checked><span>robot</span></label><label class="tog" title=""><input type="checkbox" id="show-collision"><span>collision mesh</span></label></div>
+      </div>
+      <button class="btn main" id="run">spherize</button>
+    </section>
+    <section id="edit" class="off">
+      <h2><i>03</i>edit spheres</h2>
+      <p id="sel"></p>
+      <div class="needs">
+        <label class="slider"><span>radius</span> <output id="radius-out"></output><input type="range" id="radius" min="-3" max="0" step="0.001" value="-1"></label>
+        <div class="grid3"><label class="num" title="mm, in the link frame">x<input type="number" step="1" id="x"></label><label class="num" title="mm, in the link frame">y<input type="number" step="1" id="y"></label><label class="num" title="mm, in the link frame">z<input type="number" step="1" id="z"></label></div>
+        <div class="grid3" style="grid-template-columns:1fr 1fr"><button class="btn" id="dup">duplicate</button><button class="btn" id="del">delete</button></div>
+      </div>
+      <label class="field">add to <select id="add-link"></select></label>
+      <div class="grid3"><button class="btn" id="add">add</button><button class="btn" id="undo">undo</button><button class="btn" id="redo">redo</button></div>
+    </section>
+    <section id="joint-sec" hidden>
+      <h2><i>04</i>joints</h2>
+      <div id="joints"></div>
+      <button class="btn" id="reset">reset joints</button>
+    </section>
+    <section>
+      <h2><i>05</i>export</h2>
+      <div class="row export"><button class="btn" id="save-urdf" title="the URDF with sphere collisions, at the level shown">.urdf</button><button class="btn" id="save-srdf" title="self-collision pairs to skip, from 100000 random poses">.srdf</button><button class="btn" id="save-zip" title="your zip plus the new URDF and SRDF">.zip</button></div>
+    </section>
+    <footer class="keys">
+      <span><kbd>enter</kbd> spherize</span><span><kbd>esc</kbd> cancel</span><span><kbd>a</kbd> add</span><span><kbd>d</kbd> duplicate</span><span><kbd>del</kbd> delete</span><span><kbd>[</kbd><kbd>]</kbd> radius</span><span><kbd>ctrl z</kbd> undo</span><span><kbd>s</kbd> spheres</span><span><kbd>r</kbd> robot</span><span><kbd>c</kbd> collision</span><span><kbd>f</kbd> fit view</span><span><kbd>?</kbd> help</span>
+    </footer>
+  </aside>
+  <section class="stage" id="stage">
+    <div id="view"></div>
+    <div class="empty" id="empty"><div class="drop-big">
+      <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+      <p class="t1">drop a robot zip</p>
+      <p class="t2">one .urdf and its meshes · <u id="empty-open" role="button" tabindex="0">browse</u> · <u id="empty-sample" role="button" tabindex="0">try the Franka FR3</u></p>
+      <p class="t2">everything stays in your browser</p>
+    </div></div>
+    <div id="legend"></div>
+    <div id="hint"><button class="btn" id="fit" style="pointer-events:auto">fit view</button> click a sphere to edit it · shift+click the robot to add one</div>
+    <div class="loader" id="loader" hidden><div class="ld-label" id="ld-label"></div><div class="ld-bar"><i id="ld-fill"></i></div><button class="btn" id="cancel" title="stop and go back to the previous spheres (esc)" hidden>cancel</button></div>
+    <div class="toast" id="toast"></div>
+    <div class="dropveil"><p>release to load</p></div>
+  </section>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-title"><div class="dlg-head">warning</div><form method="dialog" class="dlg-body"><h3 id="dlg-title"></h3><ul id="dlg-list"></ul><p id="dlg-hint"></p><button class="btn" autofocus>close</button></form></dialog>
+<dialog id="help" aria-labelledby="help-title"><div class="dlg-head">help</div><form method="dialog" class="dlg-body">
+  <h3 id="help-title">Turning a robot into spheres</h3>
+  <div class="help">
+    <p>Planners check collisions much faster between spheres than between meshes. This page covers each collision mesh in your URDF with spheres, so a planner can use them instead.</p>
+    <ol><li>Open a zip with one .urdf and its meshes, or try the sample Franka FR3.</li><li>Change the settings below and press <b>spherize</b>. Only parts whose settings changed are redone. High settings can take minutes; <b>cancel</b> stops the run and brings back the previous spheres.</li><li>Fix spheres by hand if you need to, then export.</li></ol>
+    <p>More spheres fit tighter, but each one makes collision checks slower. The defaults are a good start. If one part looks too bulky, raise its own budget before raising the settings for the whole robot.</p>
+    <h4>spherize</h4>
+    <dl>
+      <dt>depth</dt><dd>How many times the spheres are split into smaller ones. The count can multiply by max branch each time, so 1 is usually enough.</dd>
+      <dt>max branch</dt><dd>The most spheres a mesh, or a sphere being split, may become. Raise it for a tighter fit.</dd>
+      <dt>volume ratio</dt><dd>How freely that budget is spent. Parts that one sphere fits badly, like long links, get more spheres than round ones. Higher gives every part more, up to max branch.</dd>
+      <dt>per-link budget scale</dt><dd>Multiplies the budget of one link, even past max branch. 2 allows it twice as many spheres, and 0 gives it none.</dd>
+    </dl>
+    <h4>preprocessing</h4>
+    <dl>
+      <dt>manifold leaves</dt><dd>Meshes with holes are rebuilt as closed surfaces first. Higher keeps more detail and takes longer. Closed meshes skip this step.</dd>
+      <dt>simplify ratio</dt><dd>The share of triangles kept after that rebuild. Lower is faster and smoother.</dd>
+      <dt>shrinkage</dt><dd>Below 1, each part is shrunk about its centre before fitting. Spheres get smaller, but <b>the real surface can stick out of them</b>.</dd>
+      <dt>always remesh</dt><dd>Rebuild closed meshes too. Try it when a mesh has messy geometry inside.</dd>
+    </dl>
+    <h4>result</h4>
+    <dl>
+      <dt>level</dt><dd>Which set of spheres to show: 0 is one sphere per mesh, and each level after it is finer, up to depth. <b>You edit and export the level shown here.</b></dd>
+      <dt>opacity</dt><dd>How solid the spheres look. This only changes the view, as do the three checkboxes.</dd>
+    </dl>
+    <h4>edit and export</h4>
+    <dl>
+      <dt>editing</dt><dd>Click a sphere to move, resize, duplicate or delete it. Shift+click the robot to add one. Making a sphere smaller or deleting it can uncover the surface.</dd>
+      <dt>.urdf</dt><dd>Your URDF with its collision geometry replaced by the spheres.</dd>
+      <dt>.srdf</dt><dd>Pairs of links a planner can skip when checking self-collision, found by testing 100,000 random poses.</dd>
+      <dt>.zip</dt><dd>Your original zip with both files added.</dd>
+    </dl>
+  </div>
+  <button class="btn" autofocus>close</button></form></dialog>
+<input type="file" id="file" accept=".zip,application/zip" hidden>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
