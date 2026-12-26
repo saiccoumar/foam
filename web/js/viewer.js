@@ -23,9 +23,10 @@ export class Viewer {
     g.addEventListener("change", () => this.draw());
     g.addEventListener("dragging-changed", (e) => { this.orbit.enabled = !e.value; if (!e.value) { this.dragged = performance.now(); on.moved(); } });
     g.addEventListener("objectChange", () => this.sel && on.move(this.sel.link, this.sel.i, this.proxy.position.toArray()));
-    let down = null;
-    r.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
-    r.domElement.addEventListener("pointerup", (e) => { if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && !(performance.now() - this.dragged < 100)) this.click(e); down = null; });
+    let down = null; // where a click or tap may be starting; a second finger makes it a pinch
+    r.domElement.addEventListener("pointerdown", (e) => { down = e.isPrimary ? [e.clientX, e.clientY] : null; });
+    r.domElement.addEventListener("pointercancel", () => { down = null; });
+    r.domElement.addEventListener("pointerup", (e) => { if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < (e.pointerType === "touch" ? 10 : 4) && !(performance.now() - this.dragged < 100)) this.click(e); down = null; });
     new ResizeObserver(() => this.resize()).observe(el); this.resize();
   }
   resize() { const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1; this.renderer.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.draw(); }

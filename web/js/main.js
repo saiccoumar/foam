@@ -243,6 +243,7 @@ $("open").onclick = $("empty-open").onclick = pick; $("file").onchange = () => {
 $("sample").onclick = $("empty-sample").onclick = async () => { const r = await fetch("samples/fr3.zip"); if (r.ok) loadZip(await r.arrayBuffer(), "fr3.zip"); else popup("The sample could not be downloaded"); };
 let drag = 0; addEventListener("dragenter", (e) => { e.preventDefault(); drag++; document.body.classList.add("dragging"); }); addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("dragleave", () => { if (--drag <= 0) { drag = 0; document.body.classList.remove("dragging"); } }); addEventListener("drop", (e) => { e.preventDefault(); drag = 0; document.body.classList.remove("dragging"); take(e.dataTransfer.files[0]); });
+addEventListener("gesturestart", (e) => e.preventDefault()); // iOS: pinching must not zoom the page over the controls
 addEventListener("beforeunload", (e) => { if (S.dirty) e.preventDefault(); });
 addEventListener("keydown", (e) => {
   if ($("dlg").open || $("help").open || /^(SELECT|TEXTAREA)$/.test(e.target.tagName) || (e.target.tagName === "INPUT" && e.target.type === "number")) return;
